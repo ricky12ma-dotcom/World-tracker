@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0b1118">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -12,7 +12,11 @@
 :root{--bg:#0b1118;--panel:rgba(14,20,28,.93);--ink:#e8eef4;--mute:#8a99a8;--line:#223040;--fl:#ffd23f;--sat:#4ee1ff;--eq:#ff5a4e;--wx:#7bd88f}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-#map{position:fixed;inset:0;background:#0b1118}
+#map{position:fixed;inset:0;background:#0b1118;touch-action:none}
+html,body{overscroll-behavior:none;touch-action:manipulation}
+.leaflet-top.leaflet-right{top:env(safe-area-inset-top);right:env(safe-area-inset-right)}
+.leaflet-touch .leaflet-bar a{width:48px;height:48px;line-height:46px;font-size:26px;background:#16202c;color:#e8eef4;border-color:#223040}
+.leaflet-touch .leaflet-bar{border:1px solid #223040;border-radius:10px;overflow:hidden}
 .panel{position:fixed;z-index:1000;left:max(10px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom));width:min(340px,calc(100vw - 20px));background:var(--panel);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 8px 30px rgba(0,0,0,.45)}
 .head{display:flex;align-items:center;gap:8px;padding:12px;cursor:pointer;user-select:none;min-height:44px}
 .head h1{font-size:16px;margin:0;flex:1}
@@ -99,13 +103,16 @@ if(saved.b)$('base').value=saved.b;
 const map=L.map('map',{preferCanvas:true,worldCopyJump:true,zoomControl:false,center:saved.c||[38,-95],zoom:saved.z||4,minZoom:2});
 L.control.zoom({position:'topright'}).addTo(map);
 const bases={
-  dark:L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{subdomains:'abcd',maxZoom:19,attribution:'© OpenStreetMap © CARTO'}),
+  dark:L.layerGroup([
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:16,maxZoom:19,attribution:'Map © Esri'}),
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:16,maxZoom:19,zIndex:2})
+  ]),
   sat:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri'}),
   street:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'})
 };
 let base=bases[$('base').value]||bases.dark;base.addTo(map);
 function save(){const c=map.getCenter();store.set('lwt',{c:[c.lat,c.lng],z:map.getZoom(),b:$('base').value,g:$('satg').value,p:$('eqp').value,on:{fl:$('fl').checked,sat:$('sat').checked,wx:$('wx').checked,eq:$('eq').checked}})}
-$('base').onchange=()=>{map.removeLayer(base);base=bases[$('base').value];base.addTo(map);base.bringToBack();save()};
+$('base').onchange=()=>{map.removeLayer(base);base=bases[$('base').value];base.addTo(map);save()};
 $('head').onclick=()=>$('panel').classList.toggle('min');
 if(innerWidth<600&&saved.min!==false)$('panel').classList.add('min');
 setInterval(()=>$('clock').textContent=hm(Date.now()),1000);
