@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b1118">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Live World Tracker</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#0b1118;--panel:rgba(14,20,28,.93);--ink:#e8eef4;--mute:#8a99a8;--line:#223040;--fl:#ffd23f;--sat:#4ee1ff;--eq:#ff5a4e;--wx:#7bd88f}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#map{position:fixed;inset:0;background:#0b1118;touch-action:none}
+html,body{overscroll-behavior:none;touch-action:manipulation}
+.leaflet-top.leaflet-right{top:env(safe-area-inset-top);right:env(safe-area-inset-right)}
+.leaflet-touch .leaflet-bar a{width:48px;height:48px;line-height:46px;font-size:26px;background:#16202c;color:#e8eef4;border-color:#223040}
+.leaflet-touch .leaflet-bar{border:1px solid #223040;border-radius:10px;overflow:hidden}
+.panel{position:fixed;z-index:1000;left:max(10px,env(safe-area-inset-left));bottom:max(10px,env(safe-area-inset-bottom));width:min(340px,calc(100vw - 20px));background:var(--panel);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 8px 30px rgba(0,0,0,.45)}
+.head{display:flex;align-items:center;gap:8px;padding:12px;cursor:pointer;user-select:none;min-height:44px}
+.head h1{font-size:16px;margin:0;flex:1}
+.dot{width:8px;height:8px;border-radius:50%;background:#3ddc84;box-shadow:0 0 8px #3ddc84;animation:p 2s infinite}
+@keyframes p{50%{opacity:.3}}
+#chev{transition:transform .2s}
+.panel.min #chev{transform:rotate(180deg)}
+.body{padding:0 12px 12px;max-height:62vh;overflow:auto}
+.panel.min .body{display:none}
+.row{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
+.row label{flex:1;display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer}
+.row input[type=checkbox]{width:20px;height:20px;accent-color:#4ee1ff;margin:0}
+.sw{width:12px;height:12px;border-radius:3px;flex:none}
+.cnt{color:var(--mute);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+select,button{font:inherit;font-size:16px;color:var(--ink);background:#16202c;border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px}
+button{cursor:pointer}
+select:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--sat);outline-offset:2px}
+.sub{padding:0 0 8px 30px}
+.sub select{width:100%}
+.relay{display:flex;gap:8px}
+.relay input{flex:1;min-width:0;font:inherit;font-size:16px;color:var(--ink);background:#16202c;border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px}
+.btns{display:flex;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
+.btns>*{flex:1}
+.note{color:var(--mute);font-size:12px;margin-top:10px}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#121a24;color:var(--ink)}
+.leaflet-popup-content{margin:10px 12px;font-size:14px;line-height:1.45}
+.leaflet-popup-content a{color:var(--sat)}
+.leaflet-popup-content b{font-size:15px}
+.leaflet-container a.leaflet-popup-close-button{color:var(--mute)}
+.pl svg{width:18px;height:18px;display:block;filter:drop-shadow(0 0 2px #000)}
+.me{width:16px;height:16px;border-radius:50%;background:#3b82f6;border:3px solid #fff;box-shadow:0 0 0 6px rgba(59,130,246,.3)}
+.toast{position:fixed;z-index:1001;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px;display:none;max-width:90vw}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="toast" id="toast"></div>
+<div class="panel" id="panel">
+  <div class="head" id="head"><span class="dot"></span><h1>Live World Tracker</h1><span class="cnt" id="clock"></span><span id="chev">▾</span></div>
+  <div class="body">
+    <div class="row"><label><input type="checkbox" id="fl" checked><span class="sw" style="background:var(--fl)"></span>Flights</label><span class="cnt" id="flc">–</span></div>
+    <div class="sub relay"><input id="relay" type="url" inputmode="url" autocomplete="off" placeholder="Paste flight relay address" aria-label="Flight relay address"><button id="relaySave" type="button">Save</button></div>
+    <div class="row"><label><input type="checkbox" id="sat" checked><span class="sw" style="background:var(--sat)"></span>Satellites</label><span class="cnt" id="satc">–</span></div>
+    <div class="sub"><select id="satg" aria-label="Satellite group">
+      <option value="stations">Space stations (ISS, Tiangong)</option>
+      <option value="visual">Brightest satellites</option>
+      <option value="gps-ops">GPS satellites</option>
+      <option value="weather">Weather satellites</option>
+      <option value="geo">Geostationary</option>
+      <option value="starlink">Starlink (heavy, thousands)</option>
+    </select></div>
+    <div class="row"><label><input type="checkbox" id="wx" checked><span class="sw" style="background:var(--wx)"></span>Weather radar</label><span class="cnt" id="wxc">–</span></div>
+    <div class="row"><label><input type="checkbox" id="eq" checked><span class="sw" style="background:var(--eq)"></span>Earthquakes</label><span class="cnt" id="eqc">–</span></div>
+    <div class="sub"><select id="eqp" aria-label="Earthquake period">
+      <option value="2.5_day">Mag 2.5+, past day</option>
+      <option value="all_hour">All, past hour</option>
+      <option value="4.5_week">Mag 4.5+, past week</option>
+      <option value="significant_month">Significant, past month</option>
+    </select></div>
+    <div class="btns">
+      <select id="base" aria-label="Base map"><option value="dark">Dark map</option><option value="sat">Satellite photo</option><option value="street">Street map</option></select>
+      <button id="loc" type="button">Find me</button>
+    </div>
+    <div class="note">Flights appear when you zoom in to a region. Tap anything for details; tap a satellite to see its orbit path. Data: adsb.lol (through your relay), CelesTrak, RainViewer, USGS.</div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/dist/satellite.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const toast=m=>{const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',4000)};
+const hm=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+const wrap=x=>((x+540)%360)-180;
+
+/* ---------- map + saved state ---------- */
+const saved=store.get('lwt')||{};
+if(saved.on)for(const k of ['fl','sat','wx','eq'])if(k in saved.on)$(k).checked=saved.on[k];
+if(saved.g)$('satg').value=saved.g;
+if(saved.p)$('eqp').value=saved.p;
+if(saved.b)$('base').value=saved.b;
+
+const map=L.map('map',{preferCanvas:true,worldCopyJump:true,zoomControl:false,center:saved.c||[38,-95],zoom:saved.z||4,minZoom:2});
+L.control.zoom({position:'topright'}).addTo(map);
+const bases={
+  dark:L.layerGroup([
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:16,maxZoom:19,attribution:'Map © Esri'}),
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:16,maxZoom:19,zIndex:2})
+  ]),
+  sat:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri'}),
+  street:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'})
+};
+let base=bases[$('base').value]||bases.dark;base.addTo(map);
+function save(){const c=map.getCenter();store.set('lwt',{c:[c.lat,c.lng],z:map.getZoom(),b:$('base').value,g:$('satg').value,p:$('eqp').value,on:{fl:$('fl').checked,sat:$('sat').checked,wx:$('wx').checked,eq:$('eq').checked}})}
+$('base').onchange=()=>{map.removeLayer(base);base=bases[$('base').value];base.addTo(map);save()};
+$('head').onclick=()=>$('panel').classList.toggle('min');
+if(innerWidth<600&&saved.min!==false)$('panel').classList.add('min');
+setInterval(()=>$('clock').textContent=hm(Date.now()),1000);
+
+/* ---------- flights ---------- */
+const flLayer=L.layerGroup();
+const plane=c=>`<svg viewBox="0 0 24 24"><path fill="${c}" stroke="#000" stroke-width=".6" d="M12 2c.8 0 1.3.9 1.3 2v5.2l8 4.6v2.1l-8-2.5v4.7l2.2 1.7V21L12 20l-3.5 1v-1.2l2.2-1.7v-4.7l-8 2.5v-2.1l8-4.6V4c0-1.1.5-2 1.3-2z"/></svg>`;
+let flTimer=null,flBusy=false,flDeb=null;
+const normRelay=v=>{v=String(v||'').trim().replace(/\/+$/,'');if(v&&!/^https?:\/\//i.test(v))v='https://'+v;return v};
+let relay=normRelay(store.get('relay')||'');
+$('relay').value=relay;
+$('relaySave').onclick=()=>{relay=normRelay($('relay').value);$('relay').value=relay;store.set('relay',relay);toast(relay?'Relay saved. Loading planes…':'Relay cleared.');loadFlights()};
+async function getAdsbLol(c,radNm){
+  const r=await fetch(`${relay}/v2/point/${c.lat.toFixed(3)}/${wrap(c.lng).toFixed(3)}/${radNm}`);
+  if(!r.ok)throw 0;const j=await r.json();
+  return (j.ac||[]).filter(a=>a.lat!=null).map(a=>({id:a.hex,cs:(a.flight||'').trim(),type:a.t,reg:a.r,lat:a.lat,lon:a.lon,alt:typeof a.alt_baro==='number'?a.alt_baro*.3048:null,gnd:a.alt_baro==='ground',spd:a.gs!=null?a.gs*.5144:null,hdg:a.track||0}));
+}
+async function loadFlights(){
+  if(!$('fl').checked||flBusy)return;
+  if(!relay){$('flc').textContent='needs relay';return}
+  if(map.getZoom()<5){flLayer.clearLayers();$('flc').textContent='zoom in';return}
+  flBusy=true;$('flc').textContent='loading…';
+  const b=map.getBounds(),c=map.getCenter();
+  let list=null;
+  {try{list=await getAdsbLol(c,Math.max(10,Math.min(250,Math.round(map.distance(c,b.getNorthEast())/1852))))}catch(x){}}
+  flBusy=false;
+  if(!list){$('flc').textContent='busy';toast('Could not load planes. Check the relay address, or wait for the next retry.');return}
+  flLayer.clearLayers();
+  list.slice(0,1500).forEach(a=>{
+    const col=a.gnd?'#8a99a8':(a.alt!=null&&a.alt<3000?'#ffa94d':'#ffd23f');
+    L.marker([a.lat,a.lon],{keyboard:false,icon:L.divIcon({className:'pl',iconSize:[18,18],html:`<div style="transform:rotate(${Number(a.hdg)||0}deg)">${plane(col)}</div>`})})
+     .bindPopup(()=>{
+       const ft=a.gnd?'On ground':a.alt!=null?Math.round(a.alt*3.281).toLocaleString()+' ft':'—';
+       const mph=a.spd!=null?Math.round(a.spd*2.237)+' mph':'—';
+       const cs=a.cs?`<a href="https://www.flightradar24.com/${encodeURIComponent(a.cs)}" target="_blank" rel="noopener">Flightradar24</a> · `:'';
+       return `<b>${esc(a.cs||a.id)}</b><br>${a.type?esc(a.type)+' · ':''}${a.reg?esc(a.reg)+'<br>':''}${a.from?'Registered: '+esc(a.from)+'<br>':''}Altitude: ${ft}<br>Speed: ${mph} · Heading ${Math.round(a.hdg)}°<br>${cs}<a href="https://globe.adsbexchange.com/?icao=${encodeURIComponent(a.id)}" target="_blank" rel="noopener">ADS-B Exchange</a>`;
+     }).addTo(flLayer);
+  });
+  $('flc').textContent=list.length.toLocaleString()+(list.length>1500?' (1,500 shown)':'');
+}
+map.on('moveend',()=>{save();clearTimeout(flDeb);flDeb=setTimeout(loadFlights,600)});
+
+/* ---------- satellites ---------- */
+const satLayer=L.layerGroup();
+let sats=[],satTimer=null,orbit=null;
+function pos(rec,d){
+  const pv=satellite.propagate(rec,d);
+  if(!pv||!pv.position||typeof pv.position!=='object')return null;
+  const g=satellite.eciToGeodetic(pv.position,satellite.gstime(d));
+  const v=pv.velocity&&typeof pv.velocity==='object'?Math.hypot(pv.velocity.x,pv.velocity.y,pv.velocity.z):null;
+  return{lat:satellite.degreesLat(g.latitude),lon:satellite.degreesLong(g.longitude),h:g.height,v};
+}
+function drawOrbit(s){
+  if(orbit)map.removeLayer(orbit);
+  const mins=Math.min(1440,Math.max(30,(2*Math.PI)/s.rec.no));
+  const segs=[[]];let prev=null;const t0=Date.now();
+  for(let m=0;m<=mins;m+=1){const p=pos(s.rec,new Date(t0+m*6e4));if(!p)continue;
+    if(prev!==null&&Math.abs(p.lon-prev)>180)segs.push([]);segs[segs.length-1].push([p.lat,p.lon]);prev=p.lon}
+  orbit=L.polyline(segs,{color:'#4ee1ff',weight:1.5,opacity:.8,dashArray:'4 4',interactive:false}).addTo(map);
+}
+function tickSats(){
+  const d=new Date();
+  for(const s of sats){const p=pos(s.rec,d);if(!p)continue;s.p=p;s.m.setLatLng([p.lat,p.lon])}
+}
+async function loadSats(){
+  clearInterval(satTimer);satLayer.clearLayers();sats=[];if(orbit){map.removeLayer(orbit);orbit=null}
+  if(!$('sat').checked)return;
+  const g=$('satg').value,key='tle_'+g,c=store.get(key);
+  let txt=c&&Date.now()-c.t<2*3600e3?c.d:null;
+  $('satc').textContent='loading…';
+  if(!txt){try{const r=await fetch(`https://celestrak.org/NORAD/elements/gp.php?GROUP=${encodeURIComponent(g)}&FORMAT=tle`);if(r.ok){const t=await r.text();if(/^1 /m.test(t)){txt=t;store.set(key,{t:Date.now(),d:t})}}}catch(x){}}
+  if(!txt&&c)txt=c.d;
+  if(!txt){$('satc').textContent='unavailable';toast('Could not reach CelesTrak for satellite data.');return}
+  const ln=txt.split(/\r?\n/).map(x=>x.trimEnd());
+  for(let i=1;i<ln.length-1;i++){
+    if(ln[i].startsWith('1 ')&&ln[i+1].startsWith('2 ')){
+      try{
+        const rec=satellite.twoline2satrec(ln[i],ln[i+1]);const name=(ln[i-1]||'').trim()||ln[i].slice(2,7);
+        const iss=/ISS \(ZARYA\)|CSS \(TIANHE\)/.test(name);
+        const s={name,id:ln[i].slice(2,7).trim(),rec};
+        s.m=L.circleMarker([0,0],{radius:iss?7:g==='starlink'?2:4,color:iss?'#fff':'#4ee1ff',weight:iss?2:1,fillColor:'#4ee1ff',fillOpacity:.9})
+          .bindPopup(()=>{const p=s.p||{};return `<b>${esc(s.name)}</b><br>NORAD ${esc(s.id)}<br>Altitude: ${p.h?Math.round(p.h*.6214).toLocaleString()+' mi ('+Math.round(p.h).toLocaleString()+' km)':'—'}<br>Speed: ${p.v?Math.round(p.v*2237).toLocaleString()+' mph':'—'}<br><a href="https://www.n2yo.com/satellite/?s=${encodeURIComponent(s.id)}" target="_blank" rel="noopener">More on N2YO</a>`})
+          .on('popupopen',()=>drawOrbit(s));
+        s.m.addTo(satLayer);sats.push(s);
+      }catch(x){}
+      i++;
+    }
+  }
+  tickSats();
+  satTimer=setInterval(tickSats,sats.length>2000?5000:1500);
+  $('satc').textContent=sats.length.toLocaleString();
+}
+map.on('popupclose',()=>{if(orbit){map.removeLayer(orbit);orbit=null}});
+
+/* ---------- weather radar ---------- */
+let wxLayer=null,wxTimer=null;
+async function loadRadar(){
+  try{
+    const r=await fetch('https://api.rainviewer.com/public/weather-maps.json');const j=await r.json();
+    const f=j.radar.past[j.radar.past.length-1];
+    const nl=L.tileLayer(`${j.host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`,{opacity:.65,maxNativeZoom:7,maxZoom:19,zIndex:5,attribution:'Radar © RainViewer'});
+    if(wxLayer)map.removeLayer(wxLayer);wxLayer=nl;
+    if($('wx').checked)nl.addTo(map);
+    $('wxc').textContent='as of '+hm(f.time*1000);
+  }catch(x){$('wxc').textContent='unavailable'}
+}
+
+/* ---------- earthquakes ---------- */
+const eqLayer=L.layerGroup();let eqTimer=null;
+async function loadEq(){
+  $('eqc').textContent='loading…';
+  try{
+    const r=await fetch(`https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/${encodeURIComponent($('eqp').value)}.geojson`);const j=await r.json();
+    eqLayer.clearLayers();
+    j.features.forEach(f=>{
+      const [lon,lat,dep]=f.geometry.coordinates,p=f.properties,m=Number(p.mag)||0,age=(Date.now()-p.time)/36e5;
+      L.circleMarker([lat,lon],{radius:Math.max(3,m*2.6),color:'#ff5a4e',weight:1,fillColor:age<1?'#ff2d2d':age<24?'#ff7a45':'#ffb070',fillOpacity:.55})
+       .bindPopup(`<b>M ${m.toFixed(1)}</b> · ${esc(p.place)}<br>${esc(new Date(p.time).toLocaleString())}<br>Depth: ${Math.round(dep*.6214)} mi<br><a href="${esc(p.url)}" target="_blank" rel="noopener">USGS details</a>`)
+       .addTo(eqLayer);
+    });
+    $('eqc').textContent=j.features.length.toLocaleString();
+  }catch(x){$('eqc').textContent='unavailable'}
+}
+
+/* ---------- toggles ---------- */
+const layers={
+  fl:{on(){flLayer.addTo(map);loadFlights();flTimer=setInterval(loadFlights,20000)},off(){clearInterval(flTimer);map.removeLayer(flLayer);$('flc').textContent='–'}},
+  sat:{on(){satLayer.addTo(map);loadSats()},off(){clearInterval(satTimer);map.removeLayer(satLayer);if(orbit)map.removeLayer(orbit);$('satc').textContent='–'}},
+  wx:{on(){loadRadar();wxTimer=setInterval(loadRadar,6e5)},off(){clearInterval(wxTimer);if(wxLayer)map.removeLayer(wxLayer);$('wxc').textContent='–'}},
+  eq:{on(){eqLayer.addTo(map);loadEq();eqTimer=setInterval(loadEq,3e5)},off(){clearInterval(eqTimer);map.removeLayer(eqLayer);$('eqc').textContent='–'}}
+};
+for(const k in layers){$(k).onchange=()=>{$(k).checked?layers[k].on():layers[k].off();save()};if($(k).checked)layers[k].on()}
+$('satg').onchange=()=>{save();loadSats()};
+$('eqp').onchange=()=>{save();if($('eq').checked)loadEq()};
+
+/* ---------- find me ---------- */
+let me=null;
+$('loc').onclick=()=>{
+  if(!navigator.geolocation){toast('Location is not available in this browser.');return}
+  navigator.geolocation.getCurrentPosition(p=>{
+    const ll=[p.coords.latitude,p.coords.longitude];
+    if(me)map.removeLayer(me);
+    me=L.marker(ll,{icon:L.divIcon({className:'',html:'<div class="me"></div>',iconSize:[16,16]})}).addTo(map);
+    map.setView(ll,7);
+  },()=>toast('Location permission was denied.'),{enableHighAccuracy:true,timeout:10000});
+};
+}
+</script>
+</body>
+</html>
